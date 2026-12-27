@@ -1,0 +1,74 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Medcards</title>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#17284d;--soft:#5d6b86;--baby:#bfe0f7;--pale:#f2f9fe;--accent:#3f709c}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;font-family:Figtree,system-ui,sans-serif;background:var(--pale);color:var(--ink)}
+main{max-width:860px;margin:auto;padding:24px 18px}
+h1{font-size:2.2rem;margin:8px 0 20px}
+input{width:100%;font:inherit;padding:14px 18px;border:1px solid var(--baby);border-radius:14px}
+button{font:inherit;font-weight:600;border:1px solid var(--baby);background:#fff;color:var(--ink);padding:12px 18px;border-radius:12px;cursor:pointer}
+button.main{background:var(--accent);border-color:var(--accent);color:#fff}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.deck{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;background:#fff;border-radius:20px;border-left:10px solid var(--baby);padding:20px;margin-top:14px;box-shadow:0 8px 24px #3f709c14}
+.deck h2{margin:4px 0;font-size:1.25rem}.deck p{margin:0;color:var(--soft)}
+.row{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:14px}
+progress{width:100%;height:8px;accent-color:var(--accent)}
+#card{display:block;width:100%;height:min(56vh,440px);perspective:1400px;background:none;border:0;padding:0;margin-top:12px}
+#inner{display:block;position:relative;height:100%;transform-style:preserve-3d;transition:transform .55s}
+.flip #inner{transform:rotateY(180deg)}
+.face{position:absolute;inset:0;display:flex;overflow:auto;padding:32px;border-radius:28px;background:#fff;border-top:14px solid var(--baby);box-shadow:0 18px 40px #3f709c24;backface-visibility:hidden;-webkit-backface-visibility:hidden;font-size:clamp(1.3rem,3.5vw,2rem);line-height:1.4}
+.face span{margin:auto}
+.back{transform:rotateY(180deg);background:#e3f2fd}
+@media(prefers-reduced-motion:reduce){#inner{transition:none}}
+</style></head><body><main>
+<section id="home"><h1>Medcards</h1><input id="q" type="search" placeholder="Search units and subjects" aria-label="Search"><div id="list"></div></section>
+<section id="study" hidden>
+<button id="home_btn">All decks</button><h2 id="name"></h2><p id="count"></p><progress id="bar"></progress>
+<button id="card"><span id="inner"><span class="face"><span id="front"></span></span><span class="face back"><span id="back"></span></span></span></button>
+<div class="row"><button id="prev">Previous</button><button id="review">Needs review</button><button id="known" class="main">I know this</button><button id="next">Next</button></div>
+<div class="row"><button id="shuffle">Shuffle</button><button id="again">Review again</button><button id="restart">Restart</button></div>
+</section></main>
+<script src="decks.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+let deck,order=[],i=0,marks={};
+const load=()=>{try{return JSON.parse(localStorage.getItem(deck.id))||{}}catch(e){return{}}};
+const save=()=>{try{localStorage.setItem(deck.id,JSON.stringify(marks))}catch(e){}};
+function list(){
+ const q=$('q').value.toLowerCase();$('list').textContent='';
+ DECKS.filter(d=>(d.title+' '+d.subject).toLowerCase().includes(q)).forEach(d=>{
+  const el=document.createElement('article');el.className='deck';
+  el.innerHTML='<div><p></p><h2></h2><p></p></div><button class="main">Start studying</button>';
+  const [s,desc]=el.querySelectorAll('p');
+  s.textContent=d.subject;el.querySelector('h2').textContent=d.title;
+  desc.textContent=d.desc+', '+d.cards.length+' cards';
+  el.querySelector('button').onclick=()=>{deck=d;marks=load();$('name').textContent=d.title;$('home').hidden=true;$('study').hidden=false;start()};
+  $('list').append(el);
+ });
+ if(!$('list').children.length)$('list').textContent='No decks match your search.';
+}
+function start(cards){order=cards||deck.cards.map((_,n)=>n);i=0;show()}
+function show(){
+ $('card').classList.remove('flip');
+ $('inner').style.transition='none';
+ const c=deck.cards[order[i]];$('front').textContent=c[0];$('back').textContent=c[1];
+ $('inner').offsetWidth;$('inner').style.transition='';
+ const known=Object.values(marks).filter(v=>v=='k').length;
+ const m=marks[c[0]];
+ $('count').textContent=`Card ${i+1} of ${order.length}. Known: ${known}`+(m?(m=='k'?'. You know this one.':'. Marked for review.'):'');
+ $('bar').max=order.length;$('bar').value=i+1;
+}
+const move=n=>{i=(i+n+order.length)%order.length;show()};
+const mark=v=>{marks[deck.cards[order[i]][0]]=v;save();move(1)};
+$('card').onclick=()=>$('card').classList.toggle('flip');
+$('prev').onclick=()=>move(-1);$('next').onclick=()=>move(1);
+$('known').onclick=()=>mark('k');$('review').onclick=()=>mark('r');
+$('shuffle').onclick=()=>{for(let a=order.length-1;a>0;a--){const b=Math.random()*(a+1)|0;[order[a],order[b]]=[order[b],order[a]]}i=0;show()};
+$('again').onclick=()=>{const r=deck.cards.map((c,n)=>n).filter(n=>marks[deck.cards[n][0]]=='r');r.length?start(r):$('count').textContent='No cards are marked for review.'};
+$('restart').onclick=()=>{marks={};save();start()};
+$('home_btn').onclick=()=>{$('study').hidden=true;$('home').hidden=false};
+$('q').oninput=list;list();
+</script></body></html>
